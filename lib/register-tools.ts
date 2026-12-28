@@ -1,0 +1,133 @@
+/**
+ * 工具面五件注册 — backlog_add / list / edit / close / delete
+ *
+ * 注册模式沿 pi-memory（registerTool + TypeBox parameters + execute 薄壳委托）。
+ * description 载功能说明与召回时机（开工前主动查 open）；promptSnippet 为短摘要；
+ * 不传 guidelines 字段——desc 单份权威（prompt-tooling 三通道纪律，禁摘抄复写；
+ * pi-memory 注册形态先例 + pi-session-analyzer「guidelines 移除、desc 单份权威」判例）。
+ * 无注入面（D5/R4）：本文件不调用 pi.on，不写任何 sections 段。
+ */
+
+import { Type } from "@sinclair/typebox";
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { executeAdd, executeEdit } from "./entry-write";
+import { executeClose, executeDelete } from "./entry-lifecycle";
+import { executeList } from "./entry-query";
+import { getCwd } from "./storage";
+
+/** 层级字段 schema（TypeBox，沿用 pi-memory parameters 形态；五个工具共用） */
+const scopeField = Type.Optional(
+	Type.Union([Type.Literal("global"), Type.Literal("project")], {
+		description:
+			"层级：global=全局 ~/.pi/agent/backlog/（跨项目事项），project={cwd}/.pi/backlog/（缺省，项目内事项）",
+	}),
+);
+
+export function registerBacklogTools(pi: ExtensionAPI): void {
+	pi.registerTool({
+		name: "backlog_add",
+		label: "Backlog 挂账",
+		description:
+			"把一件「欠着的事 / 讨论分叉出的候选方向」落盘挂账（跨会话可召回）。四字段：是什么（一句话，必填）、" +
+			"到哪了（讨论进展，可选）、涉及（锚点 ≥1：会话 ID + 定位词 / change / ADR / 文件路径，必填——它是回归点取证唯一入口）、" +
+			"边界（不做项，可选）。目录不存在自动创建；文件名自动生成并在结果中返回。" +
+			"全局挂账（跨项目）用 scope=global，项目内用 scope=project（缺省）。",
+		promptSnippet: "挂账记录跨会话事项",
+		parameters: Type.Object({
+			what: Type.String({ minLength: 1, description: "是什么：一句话描述欠着的事（必填非空）" }),
+			progress: Type.Optional(Type.String({ description: "到哪了：当前讨论进展（可选）" })),
+			anchors: Type.String({
+				minLength: 1,
+				description: "涉及：锚点 ≥1，分号分隔（如 session 01a2… 的关键词、change 名、ADR 号、文件路径）",
+			}),
+			boundary: Type.Optional(Type.String({ description: "边界：明确不做的部分（可选）" })),
+			scope: scopeField,
+		}),
+		async execute(_id, params, _onUpdate, _ctx, ctx) {
+			return executeAdd(params, getCwd(ctx));
+		},
+	});
+
+	pi.registerTool({
+		name: "backlog_list",
+		label: "Backlog 列出",
+		description:
+			"列出挂账条目。默认只列 open 条目；status=open|closed|all 与层级 scope=global|project|all 过滤。" +
+			"召回时机：开工前主动查一次 open 条目（含开工前的新会话与 opsx 汇点：propose 影响面判定后、" +
+			"verify 落盘、archive 兜底核对）；closed 条目考古用 status=closed 显式查。" +
+			"输出含条目文件名（身份）与「涉及」锚点——按锚点窄查（session_analyze sessionId=<前缀> grep=<定位词>）或派 explorer 宽查。",
+		promptSnippet: "开工前查挂账条目",
+		parameters: Type.Object({
+			scope: Type.Optional(
+				Type.Union([Type.Literal("global"), Type.Literal("project"), Type.Literal("all")], {
+					description: "层级过滤：global / project / all（缺省 all，两级都列并标注层级）",
+				}),
+			),
+			status: Type.Optional(
+				Type.Union([Type.Literal("open"), Type.Literal("closed"), Type.Literal("all")], {
+					description: "状态过滤：open（缺省）/ closed / all",
+				}),
+			),
+		}),
+		async execute(_id, params, _onUpdate, _ctx, ctx) {
+			return executeList(params, getCwd(ctx));
+		},
+	});
+
+	pi.registerTool({
+		name: "backlog_edit",
+		label: "Backlog 修改",
+		description:
+			"修改既有挂账条目（fileName 定位，backlog_list 可查）。传了的字段才修改；" +
+			"可选字段（到哪了/边界）传空白串即清除该字段。修改后仍须满足最小校验（是什么非空 + 涉及 ≥1 锚点）。",
+		promptSnippet: "修改挂账条目",
+		parameters: Type.Object({
+			fileName: Type.String({
+				minLength: 1,
+				description: "条目文件名（backlog_list 返回的身份名，含 .md 后缀）",
+			}),
+			scope: scopeField,
+			what: Type.Optional(Type.String({ description: "新的「是什么」（可选，传了才改）" })),
+			progress: Type.Optional(
+				Type.String({ description: "新的「到哪了」（可选；传空白串=清除该字段）" }),
+			),
+			anchors: Type.Optional(Type.String({ description: "新的「涉及」锚点组（可选，整组替换）" })),
+			boundary: Type.Optional(Type.String({ description: "新的「边界」（可选；传空白串=清除该字段）" })),
+		}),
+		async execute(_id, params, _onUpdate, _ctx, ctx) {
+			return executeEdit(params, getCwd(ctx));
+		},
+	});
+
+	pi.registerTool({
+		name: "backlog_close",
+		label: "Backlog 核销",
+		description:
+			"核销一条挂账：状态翻 closed、文件保留在盘（默认 list 不再出现，status=closed 显式可见，可考古）。" +
+			"注意：核销 ≠ 删除——要彻底移除用 backlog_delete。处置完毕（清偿 / 并入方案 / 明确不做）即核销。",
+		promptSnippet: "核销挂账条目",
+		parameters: Type.Object({
+			fileName: Type.String({ minLength: 1, description: "条目文件名（backlog_list 返回的身份名）" }),
+			scope: scopeField,
+		}),
+		async execute(_id, params, _onUpdate, _ctx, ctx) {
+			return executeClose(params, getCwd(ctx));
+		},
+	});
+
+	pi.registerTool({
+		name: "backlog_delete",
+		label: "Backlog 删除",
+		description:
+			"物理删除一条挂账条目（文件从盘上移除，不可考古）。注意：与 backlog_close 不同——" +
+			"close 是核销保留在盘，delete 是彻底移除；常规清偿用 close，仅误记/彻底废弃才用 delete。",
+		promptSnippet: "删除挂账条目",
+		parameters: Type.Object({
+			fileName: Type.String({ minLength: 1, description: "条目文件名（backlog_list 返回的身份名）" }),
+			scope: scopeField,
+		}),
+		async execute(_id, params, _onUpdate, _ctx, ctx) {
+			return executeDelete(params, getCwd(ctx));
+		},
+	});
+}
