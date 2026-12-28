@@ -15,6 +15,7 @@ import * as path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import registerBacklogTools from "../index";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { PROGRESS_OK } from "./helpers/fixtures";
 
 /** 最小 mock ExtensionAPI（本扩展只用 registerTool / on 两个面） */
 function makeMockPi(): ExtensionAPI & {
@@ -100,7 +101,7 @@ describe("execute 薄壳委托冒烟", () => {
 		// 薄壳形态（实证 register-tools.ts）：execute(_id, params, _onUpdate, _ctx, ctx)
 		const result = (await reg.execute(
 			"tool-call-id",
-			{ what: "薄壳冒烟", anchors: "a" },
+			{ what: "薄壳冒烟", anchors: "a", progress: PROGRESS_OK },
 			vi.fn(),
 			{},
 			{ cwd: projectRoot },
@@ -130,7 +131,13 @@ describe("execute 薄壳委托冒烟", () => {
 			`pi-backlog-shell-${Math.random().toString(36).slice(2, 10)}`,
 		);
 		const ctx = { cwd: projectRoot };
-		await add.execute("id", { what: "甲", anchors: "a" }, vi.fn(), {}, ctx);
+		await add.execute(
+			"id",
+			{ what: "甲", anchors: "a", progress: PROGRESS_OK },
+			vi.fn(),
+			{},
+			ctx,
+		);
 		const result = (await list.execute(
 			"id",
 			{},

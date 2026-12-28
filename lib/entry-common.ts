@@ -45,7 +45,7 @@ export function notFound(filePath: string, scope: BacklogScope): BacklogToolResu
 	);
 }
 
-/** edit 的可选字段语义：undefined=不改；空白串=清除该字段行（非必填字段可清） */
+/** edit 的可选字段语义：undefined=不改；空白串=清除该字段行（progress 清除后由合并后复验拒绝——必填不可清） */
 export function mergeEntry(
 	current: BacklogEntry,
 	patch: {

@@ -13,6 +13,7 @@ import { executeAdd } from "../lib/entry-write";
 import { executeClose } from "../lib/entry-lifecycle";
 import { executeList } from "../lib/entry-query";
 import { GLOBAL_BACKLOG_DIR, type BacklogToolResult } from "../lib/types";
+import { makeProjectRoot, PROGRESS_OK } from "./helpers/fixtures";
 
 /** 全局 backlog 目录在文件内被用例共享（GLOBAL_BACKLOG_DIR 模块加载时固化），每例前清空 */
 beforeEach(() => {
@@ -20,16 +21,9 @@ beforeEach(() => {
 });
 
 /** 独立项目根（沙箱 tmpdir 下唯一，用例间零共享） */
-function makeProjectRoot(): string {
-	return path.join(
-		os.tmpdir(),
-		`pi-backlog-proj-${Math.random().toString(36).slice(2, 10)}`,
-	);
-}
-
-/** 种子一条项目级 open 挂账 */
+/** 种子一条项目级 open 挂账（「到哪了」按新契约必填，≥80 字符） */
 function seedOpen(root: string, what: string): BacklogToolResult {
-	return executeAdd({ what, anchors: `锚点-${what}` }, root);
+	return executeAdd({ what, anchors: `锚点-${what}`, progress: PROGRESS_OK }, root);
 }
 
 describe("backlog_list — 状态过滤（R2）", () => {
@@ -77,7 +71,7 @@ describe("backlog_list — 层级过滤（R2）", () => {
 		const root = makeProjectRoot();
 		const proj = seedOpen(root, "项目条目");
 		const glob = executeAdd(
-			{ what: "全局条目", anchors: "g", scope: "global" },
+			{ what: "全局条目", anchors: "g", progress: PROGRESS_OK, scope: "global" },
 			root,
 		);
 		const result = executeList({ scope: "project" }, root);
@@ -91,7 +85,7 @@ describe("backlog_list — 层级过滤（R2）", () => {
 		const root = makeProjectRoot();
 		const proj = seedOpen(root, "项目条目");
 		const glob = executeAdd(
-			{ what: "全局条目", anchors: "g", scope: "global" },
+			{ what: "全局条目", anchors: "g", progress: PROGRESS_OK, scope: "global" },
 			root,
 		);
 		const result = executeList({ scope: "global" }, root);
@@ -101,12 +95,12 @@ describe("backlog_list — 层级过滤（R2）", () => {
 		expect(text).not.toContain(proj.details.fileName as string);
 	});
 
-	it("缺省层级（不带 scope）→ 两级都查并标注层级（实现现行口径 details.scope=all）", () => {
-		// 注意：此用例钉住实现现行行为；与 spec「层级过滤查询」Scenario 文本
-		// （不带层级参数 → 仅项目级）相反，矛盾已报 open_questions 由主会话裁决。
+	it("缺省层级（不带 scope）→ 两级都查并标注层级（spec「层级过滤查询」Scenario，沿 memory_index 缺省 all 先例）", () => {
+		// 批 2 裁决：spec 原 Scenario 写「不带层级 → 仅项目级」，与实现及 memory_index 先例不符，
+		// 已改 spec 对齐实现（两级都查）；本用例断言的即 sync 后的主 spec 文本，无矛盾。
 		const root = makeProjectRoot();
 		seedOpen(root, "项目条目");
-		executeAdd({ what: "全局条目", anchors: "g", scope: "global" }, root);
+		executeAdd({ what: "全局条目", anchors: "g", progress: PROGRESS_OK, scope: "global" }, root);
 		const result = executeList({}, root);
 		expect(result.details.scope).toBe("all");
 		expect(result.details.total).toBe(2);
@@ -125,7 +119,10 @@ describe("backlog_list — 坏文件跳过披露（R2 正文）", () => {
 	it("读取异常的 .md 文件被跳过，正常条目不受影响且回执披露坏文件", () => {
 		const root = makeProjectRoot();
 		// 正常条目 + .md 后缀子目录（readFileSync 抛 → skipped 披露）
-		const seeded = executeAdd({ what: "正常条目", anchors: "alpha" }, root);
+		const seeded = executeAdd(
+			{ what: "正常条目", anchors: "alpha", progress: PROGRESS_OK },
+			root,
+		);
 		mkdirSync(path.join(root, ".pi", "backlog", "bad.md"), { recursive: true });
 		const result = executeList({}, root);
 		expect(result.details.total).toBe(1);

@@ -29,16 +29,29 @@ export function registerBacklogTools(pi: ExtensionAPI): void {
 		label: "Backlog 挂账",
 		description:
 			"把一件「欠着的事 / 讨论分叉出的候选方向」落盘挂账（跨会话可召回）。四字段：是什么（一句话，必填）、" +
-			"到哪了（讨论进展，可选）、涉及（锚点 ≥1：会话 ID + 定位词 / change / ADR / 文件路径，必填——它是回归点取证唯一入口）、" +
+			"到哪了（讨论进展，必填 ≥80 字符）、涉及（锚点 ≥1 且至少 1 个落到文件/文档，必填——它是回归点取证唯一入口）、" +
 			"边界（不做项，可选）。目录不存在自动创建；文件名自动生成并在结果中返回。" +
 			"全局挂账（跨项目）用 scope=global，项目内用 scope=project（缺省）。",
 		promptSnippet: "挂账记录跨会话事项",
 		parameters: Type.Object({
 			what: Type.String({ minLength: 1, description: "是什么：一句话描述欠着的事（必填非空）" }),
-			progress: Type.Optional(Type.String({ description: "到哪了：当前讨论进展（可选）" })),
+			progress: Type.String({
+				minLength: 1,
+				description:
+					"到哪了（必填，≥80 字符）：当前讨论进展——写到后续会话能直接接手：已有观点 / 倾向 / " +
+					"卡在哪 / 下一步。范例——" +
+					"好：「倾向方案 A（构建链不支持 B）；已复现 Z 场景失败；下一步改 X 后复测；回滚看 build log 第三步」" +
+					"（要素齐全的紧凑形态）；" +
+					"坏：「讨论中」「还没想好」（字段名复读或一句话无上下文，后续会话接不了手）；" +
+					"边界（80 字符最小合格）：「为什么没修：非本 change 引入｜怎么修：删赋值行｜怎么算修好：全量绿 + tsc 0」",
+			}),
 			anchors: Type.String({
 				minLength: 1,
-				description: "涉及：锚点 ≥1，分号分隔（如 session 01a2… 的关键词、change 名、ADR 号、文件路径）",
+				description:
+					"涉及：锚点 ≥1，分号分隔——至少 1 个锚点须落到文件或文档（文件:行 / ADR / change / 文档路径），" +
+					"如 pi-backlog/lib/write-lock.ts L21；.pi/smell/scan-code-20261228-181022.md 发现 1。" +
+					"不得只有会话 ID / change 名 / 内部编号（「seq133；池 L14」这类死链）；" +
+					"不得指向其他 backlog 条目文件——锚点须指向证据本身（文件 / 文档 / commit / 会话记录），不指向条目的转述",
 			}),
 			boundary: Type.Optional(Type.String({ description: "边界：明确不做的部分（可选）" })),
 			scope: scopeField,
@@ -79,7 +92,8 @@ export function registerBacklogTools(pi: ExtensionAPI): void {
 		label: "Backlog 修改",
 		description:
 			"修改既有挂账条目（fileName 定位，backlog_list 可查）。传了的字段才修改；" +
-			"可选字段（到哪了/边界）传空白串即清除该字段。修改后仍须满足最小校验（是什么非空 + 涉及 ≥1 锚点）。",
+			"可选字段（边界）传空白串即清除该字段；必填字段（到哪了）传空白串将被拒绝（条目保持原值不变）。" +
+			"修改后仍须满足最小校验（是什么非空 + 涉及 ≥1 锚点 + 到哪了非空）。",
 		promptSnippet: "修改挂账条目",
 		parameters: Type.Object({
 			fileName: Type.String({
@@ -89,7 +103,10 @@ export function registerBacklogTools(pi: ExtensionAPI): void {
 			scope: scopeField,
 			what: Type.Optional(Type.String({ description: "新的「是什么」（可选，传了才改）" })),
 			progress: Type.Optional(
-				Type.String({ description: "新的「到哪了」（可选；传空白串=清除该字段）" }),
+				Type.String({
+					description:
+						"新的「到哪了」（传了才改；传空白串将被拒绝——到哪了为必填项，不可清除）",
+				}),
 			),
 			anchors: Type.Optional(Type.String({ description: "新的「涉及」锚点组（可选，整组替换）" })),
 			boundary: Type.Optional(Type.String({ description: "新的「边界」（可选；传空白串=清除该字段）" })),

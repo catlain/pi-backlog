@@ -23,6 +23,9 @@ import {
 import type { BacklogEntry, BacklogToolResult } from "./types";
 import { isLockTimeoutError, lockTimeoutResult, withEntryLock } from "./write-lock";
 
+/** 退役池载体黑名单（C-1）：子串判据——路径形态与裸文件名锚点同命中 */
+const RETIRED_POOL_MARKER = "backlog-pool--";
+
 /** backlog_add：增（目录幂等自建 R1；文件名自动生成，回执返回文件名与层级） */
 export function executeAdd(
 	params: {
@@ -34,9 +37,20 @@ export function executeAdd(
 	},
 	cwd: string,
 ): BacklogToolResult {
-	// 锁外纯参数校验（R3 最小校验仅两项）
+	// 锁外纯参数校验（R3 三项 + C-1 池载体黑名单 + 80 字符粗筛；粗筛仅 add 路径）
 	const validationError = validateEntryFields(params);
 	if (validationError) return reject(validationError);
+	if (params.anchors!.includes(RETIRED_POOL_MARKER)) {
+		return reject(
+			"❌ 锚点须指向证据本身（文件 / 文档 / commit / 会话记录），不指向池文件的转述",
+		);
+	}
+	const progressLen = (params.progress ?? "").length;
+	if (progressLen < 80) {
+		return reject(
+			`❌ 「到哪了」不足 80 字符（粗筛下限，挡零上下文条目；当前 ${progressLen} 字符）`,
+		);
+	}
 
 	const scope = parseScope(params.scope);
 	const dir = resolveBacklogDir(scope, cwd);
@@ -76,7 +90,7 @@ export function executeAdd(
 	}
 }
 
-/** backlog_edit：改（传了才改；可选字段传空白串=清除该字段行；必填两项锁内合并后复验） */
+/** backlog_edit：改（传了才改；边界空白串=清除、到哪了空白串被复验拒绝；必填三项锁内合并后复验） */
 export function executeEdit(
 	params: {
 		fileName?: string;
@@ -111,9 +125,10 @@ export function executeEdit(
 			if (!existsSync(filePath)) return notFound(filePath, scope);
 			const current = parseEntry(path.basename(filePath), readFileSync(filePath, "utf-8"));
 			const merged = mergeEntry(current, params);
-			// 合并后复验两项（edit 不得把条目改成坏条目）
+			// 合并后复验三项（edit 不得把条目改成坏条目）
 			const mergedError = validateEntryFields({
 				what: merged.what,
+				progress: merged.progress,
 				anchors: merged.anchors,
 			});
 			if (mergedError) {

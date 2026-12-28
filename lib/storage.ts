@@ -52,18 +52,25 @@ export function sanitizeFileName(rawName: string): string | null {
 	return fileName;
 }
 
-/** 最小校验（R3/D2 仅两项）：① 是什么非空 ② 涉及 ≥1 锚点。通过返回 null */
+/** 最小校验（是什么/涉及/到哪了非空，边界可选）；≥80 粗筛仅在 add 路径（entry-write.ts）。返回 null = 通过 */
 export function validateEntryFields(fields: {
 	what?: string;
+	progress?: string;
 	anchors?: string;
 }): string | null {
 	if (!fields.what || !fields.what.trim()) {
-		return "❌ 「是什么」为必填项（一句话描述欠着的事），不能为空";
+		return "❌ 缺「是什么」——为必填项（一句话描述欠着的事），不能为空或全空白";
 	}
 	if (!fields.anchors || !fields.anchors.trim()) {
 		return (
-			"❌ 「涉及」为必填项（≥1 个锚点：会话 ID + 定位词 / change / ADR / 文件路径），" +
+			"❌ 缺「涉及」锚点——「涉及」为必填项（≥1 个锚点：会话 ID + 定位词 / change / ADR / 文件路径），" +
 			"它是回归点取证的唯一入口，缺它条目不可回归"
+		);
+	}
+	if (!fields.progress || !fields.progress.trim()) {
+		return (
+			"❌ 缺「到哪了」——到哪了为必填项（讨论进展：已有观点 / 倾向 / 卡在哪 / 下一步），" +
+			"不能为空或全空白"
 		);
 	}
 	return null;

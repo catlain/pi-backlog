@@ -2,33 +2,22 @@
  * 写操作测试 — backlog_edit（改）
  * （change backlog-tool tasks 2.5 — spec「条目格式与最小校验」「工具面五件与 memory_* 同构」）
  *
- * edit 语义（实证 lib/entry-write.ts + lib/entry-common.ts）：
- * - 传了才改：只传部分字段合法，未传字段逐字保留；what/anchors 必填两项
- *   在锁内合并后复验（改后不得是坏条目）；
- * - 四字段全不传 → 零字段守卫拒绝（静默写回相同内容报「已更新」是误导）；
- * - 可选字段（到哪了/边界）undefined=不改、空白串=清除该字段行；
- * - 文件名安全与 notFound 在定位/锁内分层拦截。
+ * edit 语义（实证 lib/entry-write.ts + lib/entry-common.ts）：传了才改，未传逐字保留；
+ * 必填三项（what/anchors/到哪了）锁内合并复验；四字段全不传 → 零字段守卫拒绝；
+ * 可选字段 undefined=不改、空白串=清除；长度粗筛不在 edit 复验面（§3.4 专测）。
  */
 import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
-import * as os from "node:os";
 import * as path from "node:path";
 import { describe, expect, it } from "vitest";
 import { executeAdd, executeEdit } from "../lib/entry-write";
 import type { BacklogToolResult } from "../lib/types";
-
-/** 独立项目根（沙箱 tmpdir 下唯一，用例间零共享） */
-function makeProjectRoot(): string {
-	return path.join(
-		os.tmpdir(),
-		`pi-backlog-proj-${Math.random().toString(36).slice(2, 10)}`,
-	);
-}
+import { makeProjectRoot, PROGRESS_OK } from "./helpers/fixtures";
 
 /** 种子一条挂账，返回回执（含 details.fileName 身份名） */
 function seed(root: string): BacklogToolResult {
 	mkdirSync(root, { recursive: true });
 	return executeAdd(
-		{ what: "原描述", anchors: "原锚点", boundary: "原边界" },
+		{ what: "原描述", anchors: "原锚点", progress: PROGRESS_OK, boundary: "原边界" },
 		root,
 	);
 }
@@ -64,7 +53,6 @@ describe("backlog_edit — 字段合并与必随校验", () => {
 	it("只传 progress（不传 what/anchors）→ 成功，what/anchors 与改前逐字相同", () => {
 		const root = makeProjectRoot();
 		const added = seed(root);
-		const before = seededText(root, added);
 		const result = executeEdit(
 			{ fileName: added.details.fileName as string, progress: "只改进展" },
 			root,
@@ -74,8 +62,9 @@ describe("backlog_edit — 字段合并与必随校验", () => {
 		const after = seededText(root, added);
 		expect(after).toContain("# 原描述");
 		expect(after).toContain("- 涉及: 原锚点");
-		expect(after).not.toBe(before); // progress 确已更新
-		expect(after.replace("- 到哪了: 只改进展\n", "")).toBe(before); // 其余行逐字相同
+		expect(after).toContain("- 边界: 原边界");
+		expect(after).toContain("- 到哪了: 只改进展"); // progress 覆盖为新值
+		expect(after).not.toContain(`- 到哪了: ${PROGRESS_OK}`); // 旧值不再在盘上
 	});
 
 	it("可选字段传空白串=清除该字段行", () => {
@@ -145,7 +134,7 @@ describe("backlog_edit — 字段合并与必随校验", () => {
 		expect(existsSync(path.join(root, "evil.md"))).toBe(false);
 	});
 
-	it("只传 what → 成功，progress/anchors 不变", () => {
+	it("只传 what → 成功，progress/anchors/boundary 均不变", () => {
 		const root = makeProjectRoot();
 		const added = seed(root);
 		const result = executeEdit(
@@ -157,7 +146,7 @@ describe("backlog_edit — 字段合并与必随校验", () => {
 		expect(text).toContain("# 新描述");
 		expect(text).toContain("- 涉及: 原锚点");
 		expect(text).toContain("- 边界: 原边界");
-		expect(text).not.toContain("到哪了:"); // 种子无 progress，未传则不得新增
+		expect(text).toContain(`- 到哪了: ${PROGRESS_OK}`); // 种子 progress 未传则保持
 	});
 
 	it("传 what 空白串 → 锁内复验拒绝「是什么」且盘上保持原值", () => {

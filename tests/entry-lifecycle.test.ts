@@ -12,6 +12,7 @@ import { describe, expect, it } from "vitest";
 import { executeAdd, executeEdit } from "../lib/entry-write";
 import { executeClose, executeDelete } from "../lib/entry-lifecycle";
 import type { BacklogToolResult } from "../lib/types";
+import { PROGRESS_OK } from "./helpers/fixtures";
 
 /** 独立项目根（沙箱 tmpdir 下唯一，用例间零共享） */
 function makeProjectRoot(): string {
@@ -21,9 +22,9 @@ function makeProjectRoot(): string {
 	);
 }
 
-/** 种子一条项目级 open 挂账 */
+/** 种子一条项目级 open 挂账（「到哪了」按新契约必填，≥80 字符） */
 function seedOpen(root: string, what: string): BacklogToolResult {
-	return executeAdd({ what, anchors: `锚点-${what}` }, root);
+	return executeAdd({ what, anchors: `锚点-${what}`, progress: PROGRESS_OK }, root);
 }
 
 function entryPath(root: string, fileName: string): string {

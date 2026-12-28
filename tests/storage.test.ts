@@ -19,14 +19,7 @@ import {
 	sanitizeFileName,
 	validateEntryFields,
 } from "../lib/storage";
-
-/** 独立项目根（沙箱 tmpdir 下唯一，用例间零共享） */
-function makeProjectRoot(): string {
-	return path.join(
-		os.tmpdir(),
-		`pi-backlog-proj-${Math.random().toString(36).slice(2, 10)}`,
-	);
-}
+import { makeProjectRoot, PROGRESS_OK } from "./helpers/fixtures";
 
 describe("两级存储 — resolveBacklogDir 路径解析（R1）", () => {
 	it('scope="project" 落项目目录 {cwd}/.pi/backlog/', () => {
@@ -84,27 +77,41 @@ describe("sanitizeFileName — 文件名安全", () => {
 	});
 });
 
-describe("validateEntryFields — 最小校验（R3：仅两项）", () => {
+describe("validateEntryFields — 最小校验（R3：三项齐备，「到哪了」必填）", () => {
 	it("缺是什么（空串）拒绝", () => {
-		expect(validateEntryFields({ what: "", anchors: "a" })).toContain("是什么");
+		expect(
+			validateEntryFields({ what: "", anchors: "a", progress: PROGRESS_OK }),
+		).toContain("是什么");
 	});
 
 	it("缺是什么（全空白）拒绝", () => {
-		expect(validateEntryFields({ what: "   ", anchors: "a" })).toContain(
-			"是什么",
-		);
+		expect(
+			validateEntryFields({ what: "   ", anchors: "a", progress: PROGRESS_OK }),
+		).toContain("是什么");
 	});
 
 	it("缺涉及（空串）拒绝", () => {
-		expect(validateEntryFields({ what: "w", anchors: "" })).toContain("涉及");
+		expect(
+			validateEntryFields({ what: "w", anchors: "", progress: PROGRESS_OK }),
+		).toContain("涉及");
 	});
 
 	it("缺涉及（全空白）拒绝", () => {
-		expect(validateEntryFields({ what: "w", anchors: "  " })).toContain("涉及");
+		expect(
+			validateEntryFields({ what: "w", anchors: "  ", progress: PROGRESS_OK }),
+		).toContain("涉及");
 	});
 
-	it("两项齐备返回 null（通过）", () => {
-		expect(validateEntryFields({ what: "w", anchors: "a" })).toBeNull();
+	it("缺到哪了（空白串）拒绝", () => {
+		expect(validateEntryFields({ what: "w", anchors: "a", progress: "  " })).toContain(
+			"到哪了",
+		);
+	});
+
+	it("三项齐备返回 null（通过）", () => {
+		expect(
+			validateEntryFields({ what: "w", anchors: "a", progress: PROGRESS_OK }),
+		).toBeNull();
 	});
 });
 

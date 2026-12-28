@@ -34,7 +34,7 @@ export interface BacklogEntry {
 	what: string;
 	/** 状态：open / closed（close 核销后保留在盘） */
 	status: "open" | "closed";
-	/** 到哪了（讨论进展，可选） */
+	/** 到哪了（讨论进展：已有观点、倾向、卡在哪、下一步）。类型可选：存量条目可缺、edit 可不传；backlog_add 落盘前必填且 ≥80 字符（见 executeAdd） */
 	progress?: string;
 	/** 涉及（锚点 ≥1：会话 ID + 定位词 / change / ADR / 文件路径，必填） */
 	anchors: string;
