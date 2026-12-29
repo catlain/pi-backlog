@@ -16,10 +16,8 @@ export function withEntryLock<T>(lockTarget: string, fn: () => T): T {
 	return withFileLock(lockTarget, fn);
 }
 
-/** 锁超时判定：withFileLock 超时错误消息含「无法获取文件锁」 */
-export function isLockTimeoutError(err: unknown): boolean {
-	return err instanceof Error && err.message.includes("无法获取文件锁");
-}
+/** 锁超时判定（单源化：re-export 自 shared-utils 1.13.0，name 精确 + message 兜底双通道；与 pi-memory lib/write-lock.ts 同构） */
+export { isLockTimeoutError } from "@pi-atelier/shared-utils/file-lock";
 
 /** 锁超时 fail-closed 回执（沿 pi-memory lockTimeoutResult 同构） */
 export function lockTimeoutResult(targetDesc: string): BacklogToolResult & {
