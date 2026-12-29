@@ -105,7 +105,7 @@ export function registerBacklogTools(pi: ExtensionAPI): void {
 			progress: Type.Optional(
 				Type.String({
 					description:
-						"新的「到哪了」（传了才改；传空白串将被拒绝——到哪了为必填项，不可清除）",
+						"新的「到哪了」（传了才改；整字段替换而非追加——补写须传原文 + 追加全文，传空白串将被拒绝——到哪了为必填项，不可清除）",
 				}),
 			),
 			anchors: Type.Optional(Type.String({ description: "新的「涉及」锚点组（可选，整组替换）" })),
