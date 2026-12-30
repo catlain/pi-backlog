@@ -182,12 +182,6 @@ export function readEntries(dir: string): {
 	return { entries, skipped };
 }
 
-/** 定位既有条目路径（不校验存在性——存在性由调用方锁内校验） */
-export function resolveEntryPath(dir: string, fileName: string): string | null {
-	const safe = sanitizeFileName(fileName);
-	return safe ? path.join(dir, safe) : null;
-}
-
 /** 递归建目录（backlog_add 幂等自建，R1——不因目录不存在拒绝） */
 export function ensureDir(dir: string): void {
 	mkdirSync(dir, { recursive: true });
