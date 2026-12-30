@@ -39,7 +39,7 @@ export function registerBacklogTools(pi: ExtensionAPI): void {
 				minLength: 1,
 				description:
 					"到哪了（必填，≥80 字符）：当前讨论进展——写到后续会话能直接接手：已有观点 / 倾向 / " +
-					"卡在哪 / 下一步。范例——" +
+					"卡在哪 / 下一步；可空行分段，分段原样保存。范例——" +
 					"好：「倾向方案 A（构建链不支持 B）；已复现 Z 场景失败；下一步改 X 后复测；回滚看 build log 第三步」" +
 					"（要素齐全的紧凑形态）；" +
 					"坏：「讨论中」「还没想好」（字段名复读或一句话无上下文，后续会话接不了手）；" +
@@ -105,7 +105,7 @@ export function registerBacklogTools(pi: ExtensionAPI): void {
 			progress: Type.Optional(
 				Type.String({
 					description:
-						"新的「到哪了」（传了才改；整字段替换而非追加——补写须传原文 + 追加全文，传空白串将被拒绝——到哪了为必填项，不可清除）",
+						"新的「到哪了」（传了才改；整字段替换而非追加——补写须传原文 + 追加全文；可空行分段，分段原样保存；传空白串将被拒绝——到哪了为必填项，不可清除）",
 				}),
 			),
 			anchors: Type.Optional(Type.String({ description: "新的「涉及」锚点组（可选，整组替换）" })),

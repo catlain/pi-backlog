@@ -43,7 +43,10 @@ export function executeList(
 			lines.push(`## ${scopeLabel(dirScope)}层（${dir}）`);
 			for (const e of filtered) {
 				const flag = e.status === "closed" ? " [已关闭]" : "";
-				lines.push(`- ${e.fileName}${flag} — ${e.what}｜涉及: ${e.anchors}`);
+				// 多段「涉及」折叠为单行：list 一条目一行，条目文件内容不变
+				lines.push(
+					`- ${e.fileName}${flag} — ${e.what}｜涉及: ${e.anchors.replace(/\s*\n+\s*/g, " ")}`,
+				);
 			}
 			if (skipped.length > 0) {
 				lines.push(`  ⚠️ ${skipped.length} 个文件读取失败已跳过：${skipped.join("、")}`);

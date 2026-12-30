@@ -1,5 +1,5 @@
 /**
- * 存储层 — 两级目录解析 / 文件名安全与生成 / 条目序列化与解析 / 目录列举
+ * 存储层 — 两级目录解析 / 文件名安全与生成 / 目录列举（条目序列化与解析见 entry-format.ts，经本文件 re-export）
  *
  * 先例与差异（change backlog-tool D1/D2/R1）：目录解析与文件名安全沿 pi-memory
  * lib/memory-update.ts 同构；backlog 不受 facet 文件名规则约束（独立存储即独立
@@ -9,8 +9,13 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import * as path from "node:path";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { parseEntry } from "./entry-format";
 import type { BacklogEntry, BacklogScope, BacklogToolResult } from "./types";
 import { AGENT_DIR, GLOBAL_BACKLOG_DIR } from "./types";
+
+// 条目序列化 / 解析已拆至 entry-format.ts；此处 re-export 保持消费方导入面不变
+// （entry-write / entry-lifecycle / entry-query / tests 均从 ./storage 导入，沿 write-lock.ts 单源 re-export 先例）
+export { parseEntry, serializeEntry } from "./entry-format";
 
 /** 统一拒绝结果构造（沿 pi-memory tool-shared.ts reject 形态） */
 export function reject(text: string): BacklogToolResult {
@@ -108,53 +113,7 @@ export function generateEntryFileName(
 	return null;
 }
 
-/** 条目序列化：标题行 = 是什么；状态/涉及必有；可选字段缺省不落空占位段（R3） */
-export function serializeEntry(entry: BacklogEntry): string {
-	const lines: string[] = [`# ${entry.what.replace(/\s*\n+\s*/g, " ").trim()}`];
-	lines.push(`- 状态: ${entry.status}`);
-	if (entry.progress?.trim()) lines.push(`- 到哪了: ${entry.progress.trim()}`);
-	lines.push(`- 涉及: ${entry.anchors.trim()}`);
-	if (entry.boundary?.trim()) lines.push(`- 边界: ${entry.boundary.trim()}`);
-	return `${lines.join("\n")}\n`;
-}
-
-/**
- * 条目解析（宽容：直写坏文件不炸——字段缺省留空、标题缺省退回文件名；
- * 单文件读取异常由调用方跳过并披露——bash 删移条目由 list 读时自愈）。
- */
-export function parseEntry(fileName: string, raw: string): BacklogEntry {
-	const entry: BacklogEntry = {
-		fileName,
-		what: fileName.replace(/\.md$/, ""),
-		status: "open",
-		anchors: "",
-	};
-	for (const line of raw.split("\n")) {
-		const heading = line.match(/^#\s+(.+)$/);
-		if (heading) {
-			entry.what = heading[1].trim();
-			continue;
-		}
-		const field = line.match(/^-\s*(状态|到哪了|涉及|边界):\s*(.*)$/);
-		if (!field) continue;
-		const value = field[2].trim();
-		switch (field[1]) {
-			case "状态":
-				if (value === "open" || value === "closed") entry.status = value;
-				break;
-			case "到哪了":
-				if (value) entry.progress = value;
-				break;
-			case "涉及":
-				if (value) entry.anchors = value;
-				break;
-			case "边界":
-				if (value) entry.boundary = value;
-				break;
-		}
-	}
-	return entry;
-}
+// serializeEntry / parseEntry → entry-format.ts（文件头 re-export）
 
 /** 目录列举：一层 .md 条目文件，文件名倒序（最新在前）；目录缺失按空 */
 export function listEntryFiles(dir: string): string[] {

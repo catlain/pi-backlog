@@ -26,7 +26,7 @@ export type ListScope = BacklogScope | "all";
 /** backlog_list 的状态参数：默认 open（closed 考古走显式过滤） */
 export type ListStatus = "open" | "closed" | "all";
 
-/** 条目字段（R3/D2 四字段 + 状态；可选字段缺省不落空占位段） */
+/** 条目字段（R3/D2 四字段 + 状态；可选字段缺省不落空占位段）。到哪了 / 涉及 / 边界的值可多段（空行分段）：落盘时续行缩进 2 空格，解析以第 0 列字段行与标题行为边界吸收续行（见 storage.ts） */
 export interface BacklogEntry {
 	/** 文件名（身份，含 .md 后缀） */
 	fileName: string;
