@@ -7,28 +7,20 @@
  *   非空、parameters schema 在位；desc 单份权威纪律（不传 guidelines 字段）。
  * - R4「不注入系统提示」：pi.on 零调用（无任何事件 handler 注册）——tasks 2.4 的
  *   「扩展注册后 handler 清单为空」机器断言。
- * - execute 薄壳委托：透传 (params, ctx.cwd) 到 lib 执行层，真实落盘冒烟。
+ * - execute 薄壳委托：透传 (params, ctx.cwd) 到 lib 执行层，真实落盘冒烟——五件 execute 全覆盖
+ *   （register-tools.ts 六函数全命中；mock / 取壳 / 建种公共件见 ./helpers/tools）。
  */
-import { existsSync } from "node:fs";
-import * as os from "node:os";
+import { existsSync, readFileSync } from "node:fs";
 import * as path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import registerBacklogTools from "../index";
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { PROGRESS_OK } from "./helpers/fixtures";
-
-/** 最小 mock ExtensionAPI（本扩展只用 registerTool / on 两个面） */
-function makeMockPi(): ExtensionAPI & {
-	registerTool: ReturnType<typeof vi.fn>;
-	on: ReturnType<typeof vi.fn>;
-} {
-	const registerTool = vi.fn();
-	const on = vi.fn();
-	return { registerTool, on } as unknown as ExtensionAPI & {
-		registerTool: ReturnType<typeof vi.fn>;
-		on: ReturnType<typeof vi.fn>;
-	};
-}
+import {
+	getToolExecute,
+	makeMockPi,
+	makeProjectRoot,
+	seedEntryViaShell,
+} from "./helpers/tools";
 
 const EXPECTED_TOOLS = [
 	"backlog_add",
@@ -88,18 +80,8 @@ describe("execute 薄壳委托冒烟", () => {
 	it("backlog_add execute 透传 (params, ctx.cwd) → 真实落盘", async () => {
 		const pi = makeMockPi();
 		registerBacklogTools(pi);
-		const reg = pi.registerTool.mock.calls
-			.map((call) => call[0] as Record<string, unknown>)
-			.find((reg) => reg.name === "backlog_add") as {
-			name: string;
-			execute: (...args: unknown[]) => Promise<unknown>;
-		};
-		const projectRoot = path.join(
-			os.tmpdir(),
-			`pi-backlog-shell-${Math.random().toString(36).slice(2, 10)}`,
-		);
-		// 薄壳形态（实证 register-tools.ts）：execute(_id, params, _onUpdate, _ctx, ctx)
-		const result = (await reg.execute(
+		const projectRoot = makeProjectRoot();
+		const result = (await getToolExecute(pi, "backlog_add")(
 			"tool-call-id",
 			{ what: "薄壳冒烟", anchors: "a", progress: PROGRESS_OK },
 			vi.fn(),
@@ -114,38 +96,76 @@ describe("execute 薄壳委托冒烟", () => {
 	});
 
 	it("backlog_list execute 透传 → 查询成功", async () => {
+		const { projectRoot } = await seedEntryViaShell();
 		const pi = makeMockPi();
 		registerBacklogTools(pi);
-		const add = pi.registerTool.mock.calls
-			.map((call) => call[0] as Record<string, unknown>)
-			.find((reg) => reg.name === "backlog_add") as {
-			execute: (...args: unknown[]) => Promise<unknown>;
-		};
-		const list = pi.registerTool.mock.calls
-			.map((call) => call[0] as Record<string, unknown>)
-			.find((reg) => reg.name === "backlog_list") as {
-			execute: (...args: unknown[]) => Promise<unknown>;
-		};
-		const projectRoot = path.join(
-			os.tmpdir(),
-			`pi-backlog-shell-${Math.random().toString(36).slice(2, 10)}`,
-		);
-		const ctx = { cwd: projectRoot };
-		await add.execute(
-			"id",
-			{ what: "甲", anchors: "a", progress: PROGRESS_OK },
-			vi.fn(),
-			{},
-			ctx,
-		);
-		const result = (await list.execute(
+		const result = (await getToolExecute(pi, "backlog_list")(
 			"id",
 			{},
 			vi.fn(),
 			{},
-			ctx,
+			{ cwd: projectRoot },
 		)) as { details: { total: number }; isError?: boolean };
 		expect(result.isError).toBeUndefined();
 		expect(result.details.total).toBe(1);
+	});
+
+	it("backlog_edit execute 透传 (params, ctx.cwd) → 字段修改落盘", async () => {
+		const { projectRoot, fileName } = await seedEntryViaShell();
+		const pi = makeMockPi();
+		registerBacklogTools(pi);
+		const result = (await getToolExecute(pi, "backlog_edit")(
+			"id",
+			{ fileName, what: "乙" },
+			vi.fn(),
+			{},
+			{ cwd: projectRoot },
+		)) as { details: { fileName: string; scope: string }; isError?: boolean };
+		expect(result.isError).toBeUndefined();
+		expect(result.details.scope).toBe("project");
+		// serializeEntry 把 what 写在首行标题——落盘原文可核
+		expect(
+			readFileSync(path.join(projectRoot, ".pi", "backlog", fileName), "utf-8"),
+		).toContain("乙");
+	});
+
+	it("backlog_close execute 透传 → 状态翻 closed、文件保留在盘、默认 list 不再出现", async () => {
+		const { projectRoot, fileName } = await seedEntryViaShell();
+		const pi = makeMockPi();
+		registerBacklogTools(pi);
+		const result = (await getToolExecute(pi, "backlog_close")(
+			"id",
+			{ fileName },
+			vi.fn(),
+			{},
+			{ cwd: projectRoot },
+		)) as { details: { status: string; scope: string }; isError?: boolean };
+		expect(result.isError).toBeUndefined();
+		expect(result.details.status).toBe("closed");
+		expect(existsSync(path.join(projectRoot, ".pi", "backlog", fileName))).toBe(true);
+		const listed = (await getToolExecute(pi, "backlog_list")(
+			"id",
+			{},
+			vi.fn(),
+			{},
+			{ cwd: projectRoot },
+		)) as { details: { total: number } };
+		expect(listed.details.total).toBe(0);
+	});
+
+	it("backlog_delete execute 透传 → 文件从盘上移除", async () => {
+		const { projectRoot, fileName } = await seedEntryViaShell();
+		const pi = makeMockPi();
+		registerBacklogTools(pi);
+		const result = (await getToolExecute(pi, "backlog_delete")(
+			"id",
+			{ fileName },
+			vi.fn(),
+			{},
+			{ cwd: projectRoot },
+		)) as { details: { deleted: boolean }; isError?: boolean };
+		expect(result.isError).toBeUndefined();
+		expect(result.details.deleted).toBe(true);
+		expect(existsSync(path.join(projectRoot, ".pi", "backlog", fileName))).toBe(false);
 	});
 });
