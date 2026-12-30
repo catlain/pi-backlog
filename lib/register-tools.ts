@@ -66,6 +66,8 @@ export function registerBacklogTools(pi: ExtensionAPI): void {
 		label: "Backlog 列出",
 		description:
 			"列出挂账条目。默认只列 open 条目；status=open|closed|all 与层级 scope=global|project|all 过滤。" +
+			"按主题找相关条目（「跟 X 有关的」）也先用缺省 open——all 的条目数为 open 的 2 倍以上、输出易被截断，" +
+			"仅用户明确要含已关闭条目时才传 all / closed。" +
 			"召回时机：开工前主动查一次 open 条目（含开工前的新会话与 opsx 汇点：propose 影响面判定后、" +
 			"verify 落盘、archive 兜底核对）；closed 条目考古用 status=closed 显式查。" +
 			"输出含条目文件名（身份）与「涉及」锚点——按锚点窄查（session_analyze sessionId=<前缀> grep=<定位词>）或派 explorer 宽查。",
@@ -78,7 +80,7 @@ export function registerBacklogTools(pi: ExtensionAPI): void {
 			),
 			status: Type.Optional(
 				Type.Union([Type.Literal("open"), Type.Literal("closed"), Type.Literal("all")], {
-					description: "状态过滤：open（缺省）/ closed / all",
+					description: "状态过滤：open（缺省——日常查阅与按主题检索都用它）/ closed（考古）/ all（仅用户明确要含已关闭条目时才传：条目数为 open 的 2 倍以上、输出易被截断）",
 				}),
 			),
 		}),
