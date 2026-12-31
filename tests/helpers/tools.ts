@@ -35,12 +35,42 @@ export function getToolExecute(
 	pi: ReturnType<typeof makeMockPi>,
 	name: string,
 ): (...args: unknown[]) => Promise<unknown> {
-	const reg = pi.registerTool.mock.calls
-		.map((call) => call[0] as Record<string, unknown>)
-		.find((reg) => reg.name === name) as {
+	const reg = getToolRegistrationRaw(pi, name) as unknown as {
 		execute: (...args: unknown[]) => Promise<unknown>;
 	};
 	return reg.execute;
+}
+
+/** 注册参数的最小断言面（description / parameters.properties 的枚举与描述） */
+export interface ToolRegistration {
+	name: string;
+	description: string;
+	parameters: {
+		properties: Record<
+			string,
+			{ anyOf?: Array<{ const: string }>; description?: string }
+		>;
+	};
+}
+
+/** 按工具名取注册参数原始对象（找不到返回 undefined，调用方自定断言口径） */
+function getToolRegistrationRaw(
+	pi: ReturnType<typeof makeMockPi>,
+	name: string,
+): ToolRegistration | undefined {
+	return pi.registerTool.mock.calls
+		.map((call) => call[0] as ToolRegistration)
+		.find((reg) => reg.name === name);
+}
+
+/** 按工具名取注册参数（schema / description 断言用；缺名直接断言失败） */
+export function getToolRegistration(
+	pi: ReturnType<typeof makeMockPi>,
+	name: string,
+): ToolRegistration {
+	const reg = getToolRegistrationRaw(pi, name);
+	if (!reg) throw new Error(`未注册工具：${name}`);
+	return reg;
 }
 
 /** 经注册面 backlog_add 建一条条目（what=甲），返回 (projectRoot, fileName)——供 list / edit / close / delete 冒烟接力 */

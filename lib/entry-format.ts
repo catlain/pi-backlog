@@ -2,7 +2,7 @@
  * 条目格式 — 条目 markdown 文本的序列化与解析
  * （spec「条目格式与最小校验」「字段值多段存储与往返保真」）
  *
- * 一条一文件的行结构：首行 `# 是什么`（压平单行），其后 `- 状态: open|closed` 与四字段行；
+ * 一条一文件的行结构：首行 `# 是什么`（压平单行），其后 `- 状态: open|in_progress|closed` 与四字段行；
  * 到哪了 / 涉及 / 边界的值可多段——续行缩进 2 空格落盘，解析以第 0 列字段行与标题行为边界
  * 吸收续行（存量无缩进续行读时回收）。edit / close 都是读改写，保真靠往返幂等保证。
  * 目录解析 / 文件名 / 列举读取见 storage.ts（本模块经其 re-export 对外）。
@@ -81,7 +81,10 @@ export function parseEntry(fileName: string, raw: string): BacklogEntry {
 			flush();
 			const value = field[2].trim();
 			if (field[1] === "状态") {
-				if (value === "open" || value === "closed") entry.status = value;
+				// 三态直判（TS 自动收窄）；其余值宽容回落 open——与批 2c 读时自愈同构
+				if (value === "open" || value === "in_progress" || value === "closed") {
+					entry.status = value;
+				}
 			} else {
 				current = { key: field[1] as MultiLineKey, lines: [value] };
 			}

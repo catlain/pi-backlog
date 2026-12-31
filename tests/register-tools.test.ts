@@ -17,6 +17,7 @@ import registerBacklogTools from "../index";
 import { PROGRESS_OK } from "./helpers/fixtures";
 import {
 	getToolExecute,
+	getToolRegistration,
 	makeMockPi,
 	makeProjectRoot,
 	seedEntryViaShell,
@@ -65,6 +66,24 @@ describe("工具面五件注册（R2）", () => {
 		for (const call of pi.registerTool.mock.calls) {
 			expect(call[0]).not.toHaveProperty("guidelines");
 		}
+	});
+
+	it("backlog_edit schema 含 status 枚举 open / in_progress；backlog_list 含五档；描述载时机指引（change backlog-in-progress-status D6）", () => {
+		const pi = makeMockPi();
+		registerBacklogTools(pi);
+		const editStatus = getToolRegistration(pi, "backlog_edit").parameters.properties.status;
+		expect(editStatus.anyOf?.map((v) => v.const).sort()).toEqual(["in_progress", "open"]);
+		expect(editStatus.description).toContain("进编码前");
+		expect(editStatus.description).toContain("reopen");
+		const list = getToolRegistration(pi, "backlog_list");
+		expect(list.parameters.properties.status.anyOf?.map((v) => v.const).sort()).toEqual([
+			"all",
+			"available",
+			"closed",
+			"in_progress",
+			"open",
+		]);
+		expect(list.description).toContain("[进行中");
 	});
 });
 

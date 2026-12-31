@@ -9,26 +9,17 @@
 import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import * as path from "node:path";
 import { describe, expect, it } from "vitest";
-import { executeAdd, executeEdit } from "../lib/entry-write";
-import type { BacklogToolResult } from "../lib/types";
-import { makeProjectRoot, PROGRESS_OK } from "./helpers/fixtures";
+import { executeEdit } from "../lib/entry-write";
+import {
+	makeProjectRoot,
+	PROGRESS_OK,
+	readEntryText,
+	seedEditEntry,
+} from "./helpers/fixtures";
 
-/** 种子一条挂账，返回回执（含 details.fileName 身份名） */
-function seed(root: string): BacklogToolResult {
-	mkdirSync(root, { recursive: true });
-	return executeAdd(
-		{ what: "原描述", anchors: "原锚点", progress: PROGRESS_OK, boundary: "原边界" },
-		root,
-	);
-}
-
-/** 读种子条目盘上内容 */
-function seededText(root: string, added: BacklogToolResult): string {
-	return readFileSync(
-		path.join(root, ".pi", "backlog", added.details.fileName as string),
-		"utf-8",
-	);
-}
+// 本文件历史用例沿用短名（helper 本体在 fixtures.ts，与 entry-status.test.ts 共用）
+const seed = seedEditEntry;
+const seededText = readEntryText;
 
 describe("backlog_edit — 字段合并与必随校验", () => {
 	it("改 what+anchors → 盘上更新为新值", () => {

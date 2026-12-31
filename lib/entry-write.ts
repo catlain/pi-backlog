@@ -9,6 +9,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import * as path from "node:path";
 import { locateTarget, mergeEntry, notFound } from "./entry-common";
+import { resolveStatusTransition, updatedText } from "./entry-status";
 import {
 	ensureDir,
 	generateEntryFileName,
@@ -90,7 +91,7 @@ export function executeAdd(
 	}
 }
 
-/** backlog_edit：改（传了才改；边界空白串=清除、到哪了空白串被复验拒绝；必填三项锁内合并后复验） */
+/** backlog_edit：改（传了才改；边界空白串=清除、到哪了空白串被复验拒绝；必填三项锁内合并后复验；status 仅 open ↔ in_progress 互转，判定见 entry-status.ts） */
 export function executeEdit(
 	params: {
 		fileName?: string;
@@ -99,6 +100,7 @@ export function executeEdit(
 		progress?: string;
 		anchors?: string;
 		boundary?: string;
+		status?: string;
 	},
 	cwd: string,
 ): BacklogToolResult {
@@ -107,10 +109,11 @@ export function executeEdit(
 		params.what === undefined &&
 		params.progress === undefined &&
 		params.anchors === undefined &&
-		params.boundary === undefined
+		params.boundary === undefined &&
+		params.status === undefined
 	) {
 		return reject(
-			"未传任何可修改字段（what / progress / anchors / boundary 至少传一个）",
+			"未传任何可修改字段（what / progress / anchors / boundary / status 至少传一个）",
 		);
 	}
 	// 锁外仅做文件名安全定位；字段校验收敛到锁内合并后复验（支持部分更新）
@@ -124,7 +127,11 @@ export function executeEdit(
 		return withEntryLock(filePath, () => {
 			if (!existsSync(filePath)) return notFound(filePath, scope);
 			const current = parseEntry(path.basename(filePath), readFileSync(filePath, "utf-8"));
+			// status 翻转判定在 merge 前（entry-status.ts）：拒绝 / 幂等直接回执，否则带目标态继续合并
+			const transition = resolveStatusTransition(current.status, params, { filePath, scope });
+			if (transition.kind === "result") return transition.result;
 			const merged = mergeEntry(current, params);
+			merged.status = transition.next;
 			// 合并后复验三项（edit 不得把条目改成坏条目）
 			const mergedError = validateEntryFields({
 				what: merged.what,
@@ -139,10 +146,10 @@ export function executeEdit(
 				content: [
 					{
 						type: "text",
-						text: `✅ 已更新（${scopeLabel(scope)}层）：${filePath}`,
+						text: updatedText(current.status, transition.next, scope, filePath),
 					},
 				],
-				details: { fileName: path.basename(filePath), scope },
+				details: { fileName: path.basename(filePath), scope, status: transition.next },
 			};
 		});
 	} catch (err: unknown) {

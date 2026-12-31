@@ -12,19 +12,16 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { executeAdd } from "../lib/entry-write";
 import { executeClose } from "../lib/entry-lifecycle";
 import { executeList } from "../lib/entry-query";
-import { GLOBAL_BACKLOG_DIR, type BacklogToolResult } from "../lib/types";
-import { makeProjectRoot, PROGRESS_OK } from "./helpers/fixtures";
+import { GLOBAL_BACKLOG_DIR } from "../lib/types";
+import { makeProjectRoot, PROGRESS_OK, seedOpenEntry } from "./helpers/fixtures";
 
 /** 全局 backlog 目录在文件内被用例共享（GLOBAL_BACKLOG_DIR 模块加载时固化），每例前清空 */
 beforeEach(() => {
 	rmSync(GLOBAL_BACKLOG_DIR, { recursive: true, force: true });
 });
 
-/** 独立项目根（沙箱 tmpdir 下唯一，用例间零共享） */
-/** 种子一条项目级 open 挂账（「到哪了」按新契约必填，≥80 字符） */
-function seedOpen(root: string, what: string): BacklogToolResult {
-	return executeAdd({ what, anchors: `锚点-${what}`, progress: PROGRESS_OK }, root);
-}
+// 本文件历史用例沿用短名（helper 本体在 fixtures.ts，与 entry-lifecycle / entry-query-status 共用）
+const seedOpen = seedOpenEntry;
 
 describe("backlog_list — 状态过滤（R2）", () => {
 	it("默认（缺省参数）只列 open：已核销条目不再出现", () => {

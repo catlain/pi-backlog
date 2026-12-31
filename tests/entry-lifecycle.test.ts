@@ -2,8 +2,8 @@
  * 生命周期测试 — backlog_close（核销保留）/ backlog_delete（物理移除）/ 不可逆语义
  * （change backlog-tool tasks 2.5 — spec「工具面五件与 memory_* 同构」）
  *
- * 注：实现无 reopen 通道（edit 的 mergeEntry 不接受 status，close 单向翻转），
- * 任务书「如实现支持 reopen」条件不成立，reopen 不设用例。
+ * 注：closed 无 reopen 通道（edit 的 status 仅 open ↔ in_progress 互转，对 closed 条目拒绝——
+ * change backlog-in-progress-status D1）；翻转用例见 entry-edit.test.ts。
  */
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import * as os from "node:os";
@@ -12,7 +12,7 @@ import { describe, expect, it } from "vitest";
 import { executeAdd, executeEdit } from "../lib/entry-write";
 import { executeClose, executeDelete } from "../lib/entry-lifecycle";
 import type { BacklogToolResult } from "../lib/types";
-import { PROGRESS_OK } from "./helpers/fixtures";
+import { PROGRESS_OK, seedOpenEntry } from "./helpers/fixtures";
 
 /** 独立项目根（沙箱 tmpdir 下唯一，用例间零共享） */
 function makeProjectRoot(): string {
@@ -22,10 +22,8 @@ function makeProjectRoot(): string {
 	);
 }
 
-/** 种子一条项目级 open 挂账（「到哪了」按新契约必填，≥80 字符） */
-function seedOpen(root: string, what: string): BacklogToolResult {
-	return executeAdd({ what, anchors: `锚点-${what}`, progress: PROGRESS_OK }, root);
-}
+// 本文件历史用例沿用短名（helper 本体在 fixtures.ts，与 entry-query / entry-query-status 共用）
+const seedOpen = seedOpenEntry;
 
 function entryPath(root: string, fileName: string): string {
 	return path.join(root, ".pi", "backlog", fileName);
@@ -116,23 +114,20 @@ describe("生命周期不可逆语义", () => {
 		);
 	});
 
-	it("edit 无法把条目改回 open（无 reopen 通道，status 参数被忽略）", () => {
+	it("closed 条目经 edit 传 status=open → 拒绝（无 reopen 通道），同调字段修改一并不落盘", () => {
 		const root = makeProjectRoot();
 		const added = seedOpen(root, "无 reopen 验证");
 		const fileName = added.details.fileName as string;
 		executeClose({ fileName }, root);
-		// 尝试用 edit 翻回 open：status 不在 edit 的处理面内，应被忽略
-		executeEdit(
-			{
-				fileName,
-				what: "原描述",
-				anchors: "锚点-原描述",
-				status: "open",
-			} as never,
+		// 尝试用 edit 翻回 open 并顺带改字段：整次修改被拒（fail-closed），非「忽略 status 只改字段」
+		const result = executeEdit(
+			{ fileName, what: "原描述", anchors: "锚点-原描述", status: "open" },
 			root,
 		);
-		expect(readFileSync(entryPath(root, fileName), "utf-8")).toContain(
-			"- 状态: closed",
-		);
+		expect(result.isError).toBe(true);
+		expect(result.content[0].text).toContain("无 reopen 通道");
+		const text = readFileSync(entryPath(root, fileName), "utf-8");
+		expect(text).toContain("- 状态: closed");
+		expect(text).toContain("# 无 reopen 验证"); // 字段修改未落盘
 	});
 });

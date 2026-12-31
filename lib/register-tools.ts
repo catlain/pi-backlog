@@ -65,9 +65,13 @@ export function registerBacklogTools(pi: ExtensionAPI): void {
 		name: "backlog_list",
 		label: "Backlog 列出",
 		description:
-			"列出挂账条目。默认只列 open 条目；status=open|closed|all 与层级 scope=global|project|all 过滤。" +
+			"列出挂账条目。默认列 open 条目（含 in_progress，带 [进行中 · 时间] 标注）；" +
+			"status=open|available|in_progress|closed|all 与层级 scope=global|project|all 过滤。" +
+			"挑没人跟进的任务用 status=available（open 且未进行中）；看谁在途用 status=in_progress。" +
 			"按主题找相关条目（「跟 X 有关的」）也先用缺省 open——all 的条目数为 open 的 2 倍以上、输出易被截断，" +
 			"仅用户明确要含已关闭条目时才传 all / closed。" +
+			"进行中条目的时间是条目文件最后修改时间（翻转 / 补写都会刷新）：长期未动的 in_progress 大概率是接手会话已死，" +
+			"经 backlog_edit status=open 退回或向用户报告。" +
 			"召回时机：开工前主动查一次 open 条目（含开工前的新会话与 opsx 汇点：propose 影响面判定后、" +
 			"verify 落盘、archive 兜底核对）；closed 条目考古用 status=closed 显式查。" +
 			"输出含条目文件名（身份）与「涉及」锚点——按锚点窄查（session_analyze sessionId=<前缀> grep=<定位词>）或派 explorer 宽查。",
@@ -79,9 +83,21 @@ export function registerBacklogTools(pi: ExtensionAPI): void {
 				}),
 			),
 			status: Type.Optional(
-				Type.Union([Type.Literal("open"), Type.Literal("closed"), Type.Literal("all")], {
-					description: "状态过滤：open（缺省——日常查阅与按主题检索都用它）/ closed（考古）/ all（仅用户明确要含已关闭条目时才传：条目数为 open 的 2 倍以上、输出易被截断）",
-				}),
+				Type.Union(
+					[
+						Type.Literal("open"),
+						Type.Literal("available"),
+						Type.Literal("in_progress"),
+						Type.Literal("closed"),
+						Type.Literal("all"),
+					],
+					{
+						description:
+							"状态过滤：open（缺省——日常查阅与按主题检索都用它；含 in_progress，带 [进行中 · 时间] 标注）/ " +
+							"available（open 且未进行中——挑没人跟进的任务）/ in_progress（只看在途）/ " +
+							"closed（考古）/ all（仅用户明确要含已关闭条目时才传：条目数为 open 的 2 倍以上、输出易被截断）",
+					},
+				),
 			),
 		}),
 		async execute(_id, params, _onUpdate, _ctx, ctx) {
@@ -95,7 +111,10 @@ export function registerBacklogTools(pi: ExtensionAPI): void {
 		description:
 			"修改既有挂账条目（fileName 定位，backlog_list 可查）。传了的字段才修改；" +
 			"可选字段（边界）传空白串即清除该字段；必填字段（到哪了）传空白串将被拒绝（条目保持原值不变）。" +
-			"修改后仍须满足最小校验（是什么非空 + 涉及 ≥1 锚点 + 到哪了非空）。",
+			"修改后仍须满足最小校验（是什么非空 + 涉及 ≥1 锚点 + 到哪了非空）。" +
+			"状态翻转：status 参数仅 open ↔ in_progress 互转（closed 不可经此 reopen）——" +
+			"承接一条挂账、方案已定进编码前 → in_progress，其他会话据此不再重复跟进；" +
+			"接手方放弃或确认为僵尸在途 → open 退回；处置完毕 backlog_close 核销。",
 		promptSnippet: "修改挂账条目",
 		parameters: Type.Object({
 			fileName: Type.String({
@@ -112,6 +131,14 @@ export function registerBacklogTools(pi: ExtensionAPI): void {
 			),
 			anchors: Type.Optional(Type.String({ description: "新的「涉及」锚点组（可选，整组替换）" })),
 			boundary: Type.Optional(Type.String({ description: "新的「边界」（可选；传空白串=清除该字段）" })),
+			status: Type.Optional(
+				Type.Union([Type.Literal("open"), Type.Literal("in_progress")], {
+					description:
+						"状态翻转（传了才改）：in_progress = 承接了这条挂账、方案已定进编码前（时机：design 定稿 / propose 并入裁决落定）；" +
+						"open = 退回可认领（放弃接手、或确认在途会话已死）。closed 条目不可经此 reopen；" +
+						"可与 progress 同调用补「由 change X 承接，方案见 …」（progress 为整字段替换，须传原文 + 追加全文）",
+				}),
+			),
 		}),
 		async execute(_id, params, _onUpdate, _ctx, ctx) {
 			return executeEdit(params, getCwd(ctx));

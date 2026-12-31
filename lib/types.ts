@@ -23,8 +23,14 @@ export type BacklogScope = "global" | "project";
 /** backlog_list 的层级参数：含 all（全局 + 项目都列） */
 export type ListScope = BacklogScope | "all";
 
-/** backlog_list 的状态参数：默认 open（closed 考古走显式过滤） */
-export type ListStatus = "open" | "closed" | "all";
+/** 条目状态：open（未承接，可认领）/ in_progress（已承接、方案已定在途）/ closed（核销后保留在盘） */
+export type EntryStatus = "open" | "in_progress" | "closed";
+
+/**
+ * backlog_list 的状态过滤档：默认 open（含 in_progress——未核销全可见，进行中带标注）；
+ * available = 纯 open（open 且未进行中，挑任务用）；closed 考古走显式过滤
+ */
+export type ListStatus = "open" | "available" | "in_progress" | "closed" | "all";
 
 /** 条目字段（R3/D2 四字段 + 状态；可选字段缺省不落空占位段）。到哪了 / 涉及 / 边界的值可多段（空行分段）：落盘时续行缩进 2 空格，解析以第 0 列字段行与标题行为边界吸收续行（见 storage.ts） */
 export interface BacklogEntry {
@@ -32,8 +38,8 @@ export interface BacklogEntry {
 	fileName: string;
 	/** 是什么（一句话，标题行，必填非空） */
 	what: string;
-	/** 状态：open / closed（close 核销后保留在盘） */
-	status: "open" | "closed";
+	/** 状态（EntryStatus）：close 核销后 closed 保留在盘；edit 的 status 参数仅 open ↔ in_progress 互转 */
+	status: EntryStatus;
 	/** 到哪了（讨论进展：已有观点、倾向、卡在哪、下一步）。类型可选：存量条目可缺、edit 可不传；backlog_add 落盘前必填且 ≥80 字符（见 executeAdd） */
 	progress?: string;
 	/** 涉及（锚点 ≥1：会话 ID + 定位词 / change / ADR / 文件路径，必填） */
